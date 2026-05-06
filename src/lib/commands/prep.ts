@@ -1,0 +1,53 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
+import { callClaude } from "@/lib/claude";
+import { db, getProfile, serializeProfileSnapshot } from "@/lib/db";
+
+export type PrepInput = {
+  company: string;
+  jd_text: string;
+  notes?: string;
+};
+
+export async function runPrep(input: PrepInput) {
+  const profile = getProfile();
+  if (!profile) redirect("/kickoff");
+
+  const profileSnapshot = serializeProfileSnapshot(profile);
+
+  const userMessage = `Generate a prep brief.
+
+**Company**: ${input.company}
+**Job Description**:
+${input.jd_text}
+${input.notes ? `\n**Additional notes from candidate**:\n${input.notes}` : ""}
+
+Use the prep workflow's Output Schema. Return clean Markdown only — no preamble, no JSON block.`;
+
+  const { text } = await callClaude({
+    systemRefs: [
+      "CLAUDE.md",
+      "references/commands/prep.md",
+      "references/cross-cutting.md",
+      "references/differentiation.md",
+    ],
+    profileSnapshot,
+    userMessage,
+    maxTokens: 8000,
+  });
+
+  const result = db()
+    .prepare(
+      "INSERT INTO companies (name, jd_text, prep_brief_md) VALUES (?, ?, ?)"
+    )
+    .run(input.company, input.jd_text, text);
+
+  db()
+    .prepare("INSERT INTO sessions (command, input_json, output_md) VALUES (?, ?, ?)")
+    .run("prep", JSON.stringify(input), text);
+
+  revalidatePath("/prep");
+  redirect(`/prep/${result.lastInsertRowid}`);
+}
