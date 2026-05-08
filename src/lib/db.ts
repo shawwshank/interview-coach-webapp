@@ -43,6 +43,8 @@ function migrate(d: Database.Database) {
       jd_text TEXT,
       fit_verdict TEXT,
       prep_brief_md TEXT,
+      usage_json TEXT,
+      duration_ms INTEGER,
       created_at TEXT DEFAULT CURRENT_TIMESTAMP
     );
 
@@ -54,6 +56,8 @@ function migrate(d: Database.Database) {
       resume_after TEXT NOT NULL,
       changes_json TEXT NOT NULL,
       accepted_changes_json TEXT,
+      usage_json TEXT,
+      duration_ms INTEGER,
       created_at TEXT DEFAULT CURRENT_TIMESTAMP
     );
 
@@ -65,6 +69,20 @@ function migrate(d: Database.Database) {
       created_at TEXT DEFAULT CURRENT_TIMESTAMP
     );
   `);
+
+  // Idempotent column adds for existing DBs (try/catch since SQLite has no IF NOT EXISTS for ALTER).
+  for (const sql of [
+    "ALTER TABLE companies ADD COLUMN usage_json TEXT",
+    "ALTER TABLE companies ADD COLUMN duration_ms INTEGER",
+    "ALTER TABLE resume_tailorings ADD COLUMN usage_json TEXT",
+    "ALTER TABLE resume_tailorings ADD COLUMN duration_ms INTEGER",
+  ]) {
+    try {
+      d.exec(sql);
+    } catch {
+      // column already exists — ignore
+    }
+  }
 }
 
 export type ProfileRow = {

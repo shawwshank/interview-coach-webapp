@@ -26,7 +26,8 @@ ${input.notes ? `\n**Additional notes from candidate**:\n${input.notes}` : ""}
 
 Use the prep workflow's Output Schema. Return clean Markdown only — no preamble, no JSON block.`;
 
-  const { text } = await callClaude({
+  const t0 = Date.now();
+  const { text, usage } = await callClaude({
     systemRefs: [
       "CLAUDE.md",
       "references/commands/prep.md",
@@ -37,12 +38,13 @@ Use the prep workflow's Output Schema. Return clean Markdown only — no preambl
     userMessage,
     maxTokens: 8000,
   });
+  const duration_ms = Date.now() - t0;
 
   const result = db()
     .prepare(
-      "INSERT INTO companies (name, jd_text, prep_brief_md) VALUES (?, ?, ?)"
+      "INSERT INTO companies (name, jd_text, prep_brief_md, usage_json, duration_ms) VALUES (?, ?, ?, ?, ?)"
     )
-    .run(input.company, input.jd_text, text);
+    .run(input.company, input.jd_text, text, JSON.stringify(usage), duration_ms);
 
   db()
     .prepare("INSERT INTO sessions (command, input_json, output_md) VALUES (?, ?, ?)")

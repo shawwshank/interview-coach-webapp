@@ -96,7 +96,8 @@ Return your response in EXACTLY this format — two sections, no preamble, no ex
 
 CRITICAL: The \`before\` field for each edit MUST exactly match a substring of the base resume (whitespace and punctuation included). If you can't match exactly, omit \`before\` and \`after\` and mark the change as \`structural_gap\`.`;
 
-  const { text } = await callClaude({
+  const t0 = Date.now();
+  const { text, usage } = await callClaude({
     systemRefs: [
       "CLAUDE.md",
       "references/commands/resume.md",
@@ -107,6 +108,7 @@ CRITICAL: The \`before\` field for each edit MUST exactly match a substring of t
     userMessage,
     maxTokens: 12000,
   });
+  const duration_ms = Date.now() - t0;
 
   // Always persist the raw response first so we can debug parse failures.
   db()
@@ -124,10 +126,18 @@ CRITICAL: The \`before\` field for each edit MUST exactly match a substring of t
 
   const result = db()
     .prepare(
-      `INSERT INTO resume_tailorings (jd_text, resume_before, resume_after, changes_json)
-       VALUES (?, ?, ?, ?)`
+      `INSERT INTO resume_tailorings
+        (jd_text, resume_before, resume_after, changes_json, usage_json, duration_ms)
+       VALUES (?, ?, ?, ?, ?, ?)`
     )
-    .run(input.jd_text, profile.resume_raw, tailoredResume, JSON.stringify(changes));
+    .run(
+      input.jd_text,
+      profile.resume_raw,
+      tailoredResume,
+      JSON.stringify(changes),
+      JSON.stringify(usage),
+      duration_ms
+    );
 
   revalidatePath("/resume/tailor");
   redirect(`/resume/tailor/${result.lastInsertRowid}`);

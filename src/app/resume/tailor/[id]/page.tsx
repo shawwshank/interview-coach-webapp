@@ -3,6 +3,8 @@ import Link from "next/link";
 import { ChevronLeft } from "lucide-react";
 import { db } from "@/lib/db";
 import type { TailorChange } from "@/lib/commands/resume";
+import type { Usage } from "@/lib/cost";
+import CallStats from "@/components/CallStats";
 import TailorView from "./TailorView";
 
 export const dynamic = "force-dynamic";
@@ -23,6 +25,8 @@ type Row = {
   resume_after: string;
   changes_json: string;
   accepted_changes_json: string | null;
+  usage_json: string | null;
+  duration_ms: number | null;
   created_at: string;
 };
 
@@ -48,12 +52,16 @@ export default async function TailoringPage({
       >
         <ChevronLeft className="h-4 w-4" /> All tailorings
       </Link>
-      <div>
+      <div className="space-y-3">
         <h1 className="text-2xl font-semibold tracking-tight">Tailoring #{row.id}</h1>
-        <p className="mt-1 text-xs text-muted-foreground">
+        <p className="text-xs text-muted-foreground">
           {new Date(row.created_at).toLocaleString()} · {changes.length} change
           {changes.length === 1 ? "" : "s"}
         </p>
+        <CallStats
+          usage={row.usage_json ? (JSON.parse(row.usage_json) as Usage) : null}
+          durationMs={row.duration_ms}
+        />
       </div>
 
       <TailorView

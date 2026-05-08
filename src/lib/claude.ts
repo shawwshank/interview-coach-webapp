@@ -4,7 +4,7 @@ import path from "path";
 
 const SKILL_ROOT =
   process.env.SKILL_ROOT ??
-  path.resolve(process.cwd(), "../../../context-directory/interview-coach-skill");
+  path.resolve(process.cwd(), "skill-data");
 
 let _client: Anthropic | null = null;
 function client(): Anthropic {
@@ -22,7 +22,7 @@ export function skillPath(rel: string): string {
 }
 
 async function readSkillFile(rel: string): Promise<string> {
-  const p = skillPath(rel);
+  const p = path.join(SKILL_ROOT, rel);
   return fs.readFile(p, "utf-8");
 }
 
@@ -67,5 +67,12 @@ export async function callClaude({
     .map((b) => b.text)
     .join("\n");
 
-  return { text, raw: resp };
+  const usage = {
+    input_tokens: resp.usage.input_tokens,
+    output_tokens: resp.usage.output_tokens,
+    cache_creation_input_tokens: resp.usage.cache_creation_input_tokens ?? 0,
+    cache_read_input_tokens: resp.usage.cache_read_input_tokens ?? 0,
+  };
+
+  return { text, usage, raw: resp };
 }

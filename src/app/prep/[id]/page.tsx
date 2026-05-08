@@ -4,6 +4,8 @@ import { ChevronLeft } from "lucide-react";
 import ReactMarkdown from "react-markdown";
 import { db } from "@/lib/db";
 import { Card, CardContent } from "@/components/ui/card";
+import CallStats from "@/components/CallStats";
+import type { Usage } from "@/lib/cost";
 
 export const dynamic = "force-dynamic";
 
@@ -12,6 +14,8 @@ type CompanyRow = {
   name: string;
   jd_text: string | null;
   prep_brief_md: string | null;
+  usage_json: string | null;
+  duration_ms: number | null;
   created_at: string;
 };
 
@@ -48,11 +52,15 @@ export default async function PrepBriefPage({
         <ChevronLeft className="h-4 w-4" /> All briefs
       </Link>
 
-      <div>
+      <div className="space-y-3">
         <h1 className="text-3xl font-semibold tracking-tight">{row.name}</h1>
-        <p className="mt-1 text-xs text-muted-foreground">
+        <p className="text-xs text-muted-foreground">
           {new Date(row.created_at).toLocaleString()}
         </p>
+        <CallStats
+          usage={row.usage_json ? (JSON.parse(row.usage_json) as Usage) : null}
+          durationMs={row.duration_ms}
+        />
       </div>
 
       <Card>
