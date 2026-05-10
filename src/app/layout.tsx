@@ -51,9 +51,6 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
               <Link href="/prep" className="hover:text-foreground transition-colors">
                 Prep
               </Link>
-              <Link href="/about" className="hover:text-foreground transition-colors">
-                About
-              </Link>
             </div>
           </nav>
         </header>
