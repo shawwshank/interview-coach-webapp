@@ -1,12 +1,14 @@
 import { redirect } from "next/navigation";
 import { getProfile } from "@/lib/db";
+import { getUserId } from "@/lib/user";
 import ResumeEditor from "./ResumeEditor";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Base Resume" };
 
-export default function ResumePage() {
-  const profile = getProfile();
+export default async function ResumePage() {
+  const userId = await getUserId();
+  const profile = getProfile(userId);
   if (!profile) redirect("/kickoff");
 
   return (

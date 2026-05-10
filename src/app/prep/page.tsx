@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Plus, FileText } from "lucide-react";
 import { db } from "@/lib/db";
+import { getUserId } from "@/lib/user";
 import { buttonVariants } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 
@@ -13,10 +14,11 @@ type CompanyRow = {
   created_at: string;
 };
 
-export default function PrepPage() {
+export default async function PrepPage() {
+  const userId = await getUserId();
   const rows = db()
-    .prepare("SELECT id, name, created_at FROM companies ORDER BY id DESC")
-    .all() as CompanyRow[];
+    .prepare("SELECT id, name, created_at FROM companies WHERE user_id = ? ORDER BY id DESC")
+    .all(userId) as CompanyRow[];
 
   return (
     <div className="space-y-6">

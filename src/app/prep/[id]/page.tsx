@@ -3,6 +3,7 @@ import Link from "next/link";
 import { ChevronLeft } from "lucide-react";
 import ReactMarkdown from "react-markdown";
 import { db } from "@/lib/db";
+import { getUserId } from "@/lib/user";
 import { Card, CardContent } from "@/components/ui/card";
 import CallStats from "@/components/CallStats";
 import type { Usage } from "@/lib/cost";
@@ -25,9 +26,10 @@ export async function generateMetadata({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
+  const userId = await getUserId();
   const row = db()
-    .prepare("SELECT name FROM companies WHERE id = ?")
-    .get(Number(id)) as { name: string } | undefined;
+    .prepare("SELECT name FROM companies WHERE id = ? AND user_id = ?")
+    .get(Number(id), userId) as { name: string } | undefined;
   return { title: row ? `Prep · ${row.name}` : "Prep" };
 }
 
@@ -37,9 +39,10 @@ export default async function PrepBriefPage({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
+  const userId = await getUserId();
   const row = db()
-    .prepare("SELECT * FROM companies WHERE id = ?")
-    .get(Number(id)) as CompanyRow | undefined;
+    .prepare("SELECT * FROM companies WHERE id = ? AND user_id = ?")
+    .get(Number(id), userId) as CompanyRow | undefined;
 
   if (!row) notFound();
 

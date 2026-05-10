@@ -2,7 +2,7 @@ import { redirect } from "next/navigation";
 import Link from "next/link";
 import { AlertCircle, Wand2 } from "lucide-react";
 import { db, getProfile } from "@/lib/db";
-import { Button } from "@/components/ui/button";
+import { getUserId } from "@/lib/user";
 import { Card, CardContent } from "@/components/ui/card";
 import TailorForm from "./TailorForm";
 
@@ -11,13 +11,14 @@ export const metadata = { title: "Resume Tailor" };
 
 type Row = { id: number; created_at: string; jd_text: string };
 
-export default function TailorIndexPage() {
-  const profile = getProfile();
+export default async function TailorIndexPage() {
+  const userId = await getUserId();
+  const profile = getProfile(userId);
   if (!profile) redirect("/kickoff");
 
   const recent = db()
-    .prepare("SELECT id, created_at, jd_text FROM resume_tailorings ORDER BY id DESC LIMIT 10")
-    .all() as Row[];
+    .prepare("SELECT id, created_at, jd_text FROM resume_tailorings WHERE user_id = ? ORDER BY id DESC LIMIT 10")
+    .all(userId) as Row[];
 
   const noResume = !profile.resume_raw?.trim();
 

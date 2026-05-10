@@ -2,6 +2,7 @@ import { notFound } from "next/navigation";
 import Link from "next/link";
 import { ChevronLeft } from "lucide-react";
 import { db } from "@/lib/db";
+import { getUserId } from "@/lib/user";
 import type { TailorChange } from "@/lib/commands/resume";
 import type { Usage } from "@/lib/cost";
 import CallStats from "@/components/CallStats";
@@ -36,9 +37,10 @@ export default async function TailoringPage({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
+  const userId = await getUserId();
   const row = db()
-    .prepare("SELECT * FROM resume_tailorings WHERE id = ?")
-    .get(Number(id)) as Row | undefined;
+    .prepare("SELECT * FROM resume_tailorings WHERE id = ? AND user_id = ?")
+    .get(Number(id), userId) as Row | undefined;
   if (!row) notFound();
 
   const changes: TailorChange[] = JSON.parse(row.changes_json);

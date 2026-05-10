@@ -70,23 +70,85 @@ function migrate(d: Database.Database) {
     );
   `);
 
-  // Idempotent column adds for existing DBs (try/catch since SQLite has no IF NOT EXISTS for ALTER).
+  // Idempotent column adds for existing DBs.
   for (const sql of [
     "ALTER TABLE companies ADD COLUMN usage_json TEXT",
     "ALTER TABLE companies ADD COLUMN duration_ms INTEGER",
     "ALTER TABLE resume_tailorings ADD COLUMN usage_json TEXT",
     "ALTER TABLE resume_tailorings ADD COLUMN duration_ms INTEGER",
+    "ALTER TABLE profile ADD COLUMN user_id TEXT",
+    "ALTER TABLE companies ADD COLUMN user_id TEXT",
+    "ALTER TABLE resume_tailorings ADD COLUMN user_id TEXT",
+    "ALTER TABLE sessions ADD COLUMN user_id TEXT",
   ]) {
     try {
       d.exec(sql);
     } catch {
-      // column already exists — ignore
+      // column already exists
+    }
+  }
+
+  // Drop the singleton CHECK constraint: recreate profile table without it.
+  // If old table has CHECK(id = 1), we need to migrate to allow multiple users.
+  const tableInfo = d.prepare("SELECT sql FROM sqlite_master WHERE type='table' AND name='profile'").get() as { sql: string } | undefined;
+  if (tableInfo?.sql.includes("CHECK (id = 1)") || tableInfo?.sql.includes("CHECK(id = 1)")) {
+    d.exec(`
+      CREATE TABLE IF NOT EXISTS profile_new (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        user_id TEXT,
+        target_roles TEXT,
+        seniority_band TEXT,
+        feedback_directness INTEGER DEFAULT 5,
+        interview_timeline TEXT,
+        interview_history TEXT,
+        biggest_concern TEXT,
+        career_transition TEXT,
+        transition_narrative_status TEXT,
+        resume_raw TEXT,
+        positioning_strengths TEXT,
+        likely_concerns TEXT,
+        career_narrative_gaps TEXT,
+        story_seeds TEXT,
+        created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+        updated_at TEXT DEFAULT CURRENT_TIMESTAMP
+      );
+      INSERT INTO profile_new (
+        id, user_id, target_roles, seniority_band, feedback_directness,
+        interview_timeline, interview_history, biggest_concern,
+        career_transition, transition_narrative_status, resume_raw,
+        positioning_strengths, likely_concerns, career_narrative_gaps,
+        story_seeds, created_at, updated_at
+      )
+      SELECT
+        id, user_id, target_roles, seniority_band, feedback_directness,
+        interview_timeline, interview_history, biggest_concern,
+        career_transition, transition_narrative_status, resume_raw,
+        positioning_strengths, likely_concerns, career_narrative_gaps,
+        story_seeds, created_at, updated_at
+      FROM profile;
+      DROP TABLE profile;
+      ALTER TABLE profile_new RENAME TO profile;
+    `);
+  }
+
+  // Create indexes for user_id lookups.
+  for (const sql of [
+    "CREATE INDEX IF NOT EXISTS idx_profile_user ON profile(user_id)",
+    "CREATE INDEX IF NOT EXISTS idx_companies_user ON companies(user_id)",
+    "CREATE INDEX IF NOT EXISTS idx_tailorings_user ON resume_tailorings(user_id)",
+    "CREATE INDEX IF NOT EXISTS idx_sessions_user ON sessions(user_id)",
+  ]) {
+    try {
+      d.exec(sql);
+    } catch {
+      // index exists
     }
   }
 }
 
 export type ProfileRow = {
-  id: 1;
+  id: number;
+  user_id: string | null;
   target_roles: string | null;
   seniority_band: string | null;
   feedback_directness: number;
@@ -104,26 +166,37 @@ export type ProfileRow = {
   updated_at: string;
 };
 
-export function getProfile(): ProfileRow | null {
-  return (db().prepare("SELECT * FROM profile WHERE id = 1").get() as ProfileRow) ?? null;
+export function claimOrphanedData(userId: string) {
+  const d = db();
+  const orphan = d.prepare("SELECT id FROM profile WHERE user_id IS NULL LIMIT 1").get();
+  if (!orphan) return;
+  const alreadyHasProfile = d.prepare("SELECT id FROM profile WHERE user_id = ?").get(userId);
+  if (alreadyHasProfile) return;
+  for (const table of ["profile", "companies", "resume_tailorings", "sessions"] as const) {
+    d.prepare(`UPDATE ${table} SET user_id = ? WHERE user_id IS NULL`).run(userId);
+  }
 }
 
-export function upsertProfile(patch: Partial<Omit<ProfileRow, "id" | "created_at" | "updated_at">>) {
-  const existing = getProfile();
+export function getProfile(userId: string): ProfileRow | null {
+  return (db().prepare("SELECT * FROM profile WHERE user_id = ?").get(userId) as ProfileRow) ?? null;
+}
+
+export function upsertProfile(userId: string, patch: Partial<Omit<ProfileRow, "id" | "user_id" | "created_at" | "updated_at">>) {
+  const existing = getProfile(userId);
   const merged = { ...(existing ?? {}), ...patch };
-  const cols = Object.keys(merged).filter((k) => k !== "id" && k !== "created_at" && k !== "updated_at");
+  const cols = Object.keys(merged).filter((k) => !["id", "user_id", "created_at", "updated_at"].includes(k));
   const placeholders = cols.map((c) => `@${c}`).join(", ");
   const setClause = cols.map((c) => `${c} = @${c}`).join(", ");
   if (existing) {
     db()
-      .prepare(`UPDATE profile SET ${setClause}, updated_at = CURRENT_TIMESTAMP WHERE id = 1`)
-      .run(merged);
+      .prepare(`UPDATE profile SET ${setClause}, updated_at = CURRENT_TIMESTAMP WHERE user_id = @_uid`)
+      .run({ ...merged, _uid: userId });
   } else {
     db()
-      .prepare(`INSERT INTO profile (id, ${cols.join(", ")}) VALUES (1, ${placeholders})`)
-      .run(merged);
+      .prepare(`INSERT INTO profile (user_id, ${cols.join(", ")}) VALUES (@_uid, ${placeholders})`)
+      .run({ ...merged, _uid: userId });
   }
-  return getProfile()!;
+  return getProfile(userId)!;
 }
 
 export function serializeProfileSnapshot(p: ProfileRow | null): string {

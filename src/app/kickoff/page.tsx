@@ -1,12 +1,14 @@
 import { redirect } from "next/navigation";
 import { getProfile } from "@/lib/db";
+import { getUserId } from "@/lib/user";
 import KickoffWizard from "./KickoffWizard";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Kickoff" };
 
-export default function KickoffPage() {
-  if (getProfile()) redirect("/");
+export default async function KickoffPage() {
+  const userId = await getUserId();
+  if (getProfile(userId)) redirect("/");
   return (
     <div className="mx-auto max-w-2xl">
       <div className="mb-8 space-y-2 text-center">

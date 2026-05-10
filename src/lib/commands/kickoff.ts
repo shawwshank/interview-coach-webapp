@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { callClaude } from "@/lib/claude";
 import { db, getProfile, upsertProfile, serializeProfileSnapshot } from "@/lib/db";
 import { extractJsonBlock } from "@/lib/parse";
+import { getUserId } from "@/lib/user";
 
 export type KickoffInput = {
   target_roles: string;
@@ -26,8 +27,9 @@ type ResumeAnalysis = {
 };
 
 export async function runKickoff(input: KickoffInput) {
-  // Persist form fields immediately so the LLM call can fail without losing input.
-  upsertProfile({
+  const userId = await getUserId();
+
+  upsertProfile(userId, {
     target_roles: input.target_roles,
     seniority_band: input.seniority_band,
     feedback_directness: input.feedback_directness,
@@ -37,7 +39,7 @@ export async function runKickoff(input: KickoffInput) {
     resume_raw: input.resume_raw,
   });
 
-  const profileSnapshot = serializeProfileSnapshot(getProfile());
+  const profileSnapshot = serializeProfileSnapshot(getProfile(userId));
 
   const userMessage = `The user has just completed the kickoff form. Their inputs are in the profile snapshot above (Profile section + Resume).
 
@@ -68,7 +70,7 @@ Each array should have 2-5 short, specific bullets. No markdown formatting insid
   const analysis = extractJsonBlock<ResumeAnalysis>(text);
 
   if (analysis) {
-    upsertProfile({
+    upsertProfile(userId, {
       positioning_strengths: JSON.stringify(analysis.positioning_strengths ?? []),
       likely_concerns: JSON.stringify(analysis.likely_concerns ?? []),
       career_narrative_gaps: JSON.stringify(analysis.career_narrative_gaps ?? []),
@@ -79,8 +81,8 @@ Each array should have 2-5 short, specific bullets. No markdown formatting insid
   }
 
   db()
-    .prepare("INSERT INTO sessions (command, input_json, output_md) VALUES (?, ?, ?)")
-    .run("kickoff", JSON.stringify(input), text);
+    .prepare("INSERT INTO sessions (user_id, command, input_json, output_md) VALUES (?, ?, ?, ?)")
+    .run(userId, "kickoff", JSON.stringify(input), text);
 
   revalidatePath("/");
   redirect("/");

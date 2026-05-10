@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { callClaude } from "@/lib/claude";
 import { db, getProfile, serializeProfileSnapshot } from "@/lib/db";
+import { getUserId } from "@/lib/user";
 
 export type PrepInput = {
   company: string;
@@ -12,7 +13,8 @@ export type PrepInput = {
 };
 
 export async function runPrep(input: PrepInput) {
-  const profile = getProfile();
+  const userId = await getUserId();
+  const profile = getProfile(userId);
   if (!profile) redirect("/kickoff");
 
   const profileSnapshot = serializeProfileSnapshot(profile);
@@ -42,13 +44,13 @@ Use the prep workflow's Output Schema. Return clean Markdown only — no preambl
 
   const result = db()
     .prepare(
-      "INSERT INTO companies (name, jd_text, prep_brief_md, usage_json, duration_ms) VALUES (?, ?, ?, ?, ?)"
+      "INSERT INTO companies (user_id, name, jd_text, prep_brief_md, usage_json, duration_ms) VALUES (?, ?, ?, ?, ?, ?)"
     )
-    .run(input.company, input.jd_text, text, JSON.stringify(usage), duration_ms);
+    .run(userId, input.company, input.jd_text, text, JSON.stringify(usage), duration_ms);
 
   db()
-    .prepare("INSERT INTO sessions (command, input_json, output_md) VALUES (?, ?, ?)")
-    .run("prep", JSON.stringify(input), text);
+    .prepare("INSERT INTO sessions (user_id, command, input_json, output_md) VALUES (?, ?, ?, ?)")
+    .run(userId, "prep", JSON.stringify(input), text);
 
   revalidatePath("/prep");
   redirect(`/prep/${result.lastInsertRowid}`);

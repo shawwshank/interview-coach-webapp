@@ -2,6 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { ArrowRight, FileText, Target, Wand2 } from "lucide-react";
 import { db, getProfile } from "@/lib/db";
+import { getUserId } from "@/lib/user";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 
@@ -21,16 +22,17 @@ function parseList(s: string | null): string[] {
   }
 }
 
-export default function Home() {
-  const profile = getProfile();
+export default async function Home() {
+  const userId = await getUserId();
+  const profile = getProfile(userId);
   if (!profile) redirect("/kickoff");
 
   const companies = db()
-    .prepare("SELECT id, name, created_at FROM companies ORDER BY id DESC LIMIT 5")
-    .all() as CompanyRow[];
+    .prepare("SELECT id, name, created_at FROM companies WHERE user_id = ? ORDER BY id DESC LIMIT 5")
+    .all(userId) as CompanyRow[];
   const tailorings = db()
-    .prepare("SELECT id, jd_text, created_at FROM resume_tailorings ORDER BY id DESC LIMIT 5")
-    .all() as TailoringRow[];
+    .prepare("SELECT id, jd_text, created_at FROM resume_tailorings WHERE user_id = ? ORDER BY id DESC LIMIT 5")
+    .all(userId) as TailoringRow[];
 
   const strengths = parseList(profile.positioning_strengths);
   const concerns = parseList(profile.likely_concerns);

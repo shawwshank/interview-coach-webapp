@@ -2,13 +2,15 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { ChevronLeft } from "lucide-react";
 import { getProfile } from "@/lib/db";
+import { getUserId } from "@/lib/user";
 import PrepForm from "./PrepForm";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "New Prep Brief" };
 
-export default function NewPrepPage() {
-  if (!getProfile()) redirect("/kickoff");
+export default async function NewPrepPage() {
+  const userId = await getUserId();
+  if (!getProfile(userId)) redirect("/kickoff");
   return (
     <div className="mx-auto max-w-3xl space-y-6">
       <Link

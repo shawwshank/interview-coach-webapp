@@ -5,9 +5,11 @@ import { redirect } from "next/navigation";
 import { callClaude } from "@/lib/claude";
 import { db, getProfile, upsertProfile, serializeProfileSnapshot } from "@/lib/db";
 import { extractJsonBlock } from "@/lib/parse";
+import { getUserId } from "@/lib/user";
 
 export async function saveBaseResume(resume_raw: string) {
-  upsertProfile({ resume_raw });
+  const userId = await getUserId();
+  upsertProfile(userId, { resume_raw });
   revalidatePath("/resume");
   revalidatePath("/resume/tailor");
 }
@@ -25,18 +27,17 @@ export type TailorChange = {
   after?: string;
   rationale: string;
   jd_hook?: string;
-  /** When set (e.g. "structural gap"), this entry is informational, not an edit. */
   type?: "edit" | "structural_gap";
 };
 
 function extractTailoredResume(text: string): string | null {
-  // Look for "## TAILORED_RESUME" section, capture until "## CHANGES" or end.
   const match = text.match(/##\s*TAILORED_RESUME\s*\n([\s\S]*?)(?:\n##\s*CHANGES|$)/i);
   return match ? match[1].trim() : null;
 }
 
 export async function runTailor(input: TailorInput) {
-  const profile = getProfile();
+  const userId = await getUserId();
+  const profile = getProfile(userId);
   if (!profile) redirect("/kickoff");
   if (!profile.resume_raw?.trim()) {
     throw new Error("No base resume saved. Add one at /resume first.");
@@ -110,10 +111,9 @@ CRITICAL: The \`before\` field for each edit MUST exactly match a substring of t
   });
   const duration_ms = Date.now() - t0;
 
-  // Always persist the raw response first so we can debug parse failures.
   db()
-    .prepare("INSERT INTO sessions (command, input_json, output_md) VALUES (?, ?, ?)")
-    .run("resume_tailor", JSON.stringify(input), text);
+    .prepare("INSERT INTO sessions (user_id, command, input_json, output_md) VALUES (?, ?, ?, ?)")
+    .run(userId, "resume_tailor", JSON.stringify(input), text);
 
   const tailoredResume = extractTailoredResume(text);
   const changes = extractJsonBlock<TailorChange[]>(text) ?? [];
@@ -127,10 +127,11 @@ CRITICAL: The \`before\` field for each edit MUST exactly match a substring of t
   const result = db()
     .prepare(
       `INSERT INTO resume_tailorings
-        (jd_text, resume_before, resume_after, changes_json, usage_json, duration_ms)
-       VALUES (?, ?, ?, ?, ?, ?)`
+        (user_id, jd_text, resume_before, resume_after, changes_json, usage_json, duration_ms)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`
     )
     .run(
+      userId,
       input.jd_text,
       profile.resume_raw,
       tailoredResume,
@@ -144,16 +145,18 @@ CRITICAL: The \`before\` field for each edit MUST exactly match a substring of t
 }
 
 export async function setAcceptedChanges(tailoringId: number, acceptedIds: string[]) {
+  const userId = await getUserId();
   db()
-    .prepare("UPDATE resume_tailorings SET accepted_changes_json = ? WHERE id = ?")
-    .run(JSON.stringify(acceptedIds), tailoringId);
+    .prepare("UPDATE resume_tailorings SET accepted_changes_json = ? WHERE id = ? AND user_id = ?")
+    .run(JSON.stringify(acceptedIds), tailoringId, userId);
   revalidatePath(`/resume/tailor/${tailoringId}`);
 }
 
 export async function applyAcceptedChanges(tailoringId: number) {
+  const userId = await getUserId();
   const row = db()
-    .prepare("SELECT * FROM resume_tailorings WHERE id = ?")
-    .get(tailoringId) as
+    .prepare("SELECT * FROM resume_tailorings WHERE id = ? AND user_id = ?")
+    .get(tailoringId, userId) as
     | {
         resume_before: string;
         resume_after: string;
@@ -167,7 +170,6 @@ export async function applyAcceptedChanges(tailoringId: number) {
   const accepted: string[] = JSON.parse(row.accepted_changes_json ?? "[]");
   const acceptedSet = new Set(accepted);
 
-  // Reconstitute: start from the original resume, apply only accepted edits as before→after substitutions.
   let final = row.resume_before;
   for (const c of changes) {
     if (!acceptedSet.has(c.id)) continue;
