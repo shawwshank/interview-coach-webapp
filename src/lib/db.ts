@@ -166,14 +166,10 @@ export type ProfileRow = {
   updated_at: string;
 };
 
-export function claimOrphanedData(userId: string) {
+export function deleteOrphanedData() {
   const d = db();
-  const orphan = d.prepare("SELECT id FROM profile WHERE user_id IS NULL LIMIT 1").get();
-  if (!orphan) return;
-  const alreadyHasProfile = d.prepare("SELECT id FROM profile WHERE user_id = ?").get(userId);
-  if (alreadyHasProfile) return;
   for (const table of ["profile", "companies", "resume_tailorings", "sessions"] as const) {
-    d.prepare(`UPDATE ${table} SET user_id = ? WHERE user_id IS NULL`).run(userId);
+    d.prepare(`DELETE FROM ${table} WHERE user_id IS NULL`).run();
   }
 }
 
