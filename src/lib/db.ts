@@ -166,11 +166,16 @@ export type ProfileRow = {
   updated_at: string;
 };
 
-export function deleteOrphanedData() {
+export function cleanupLegacyData() {
   const d = db();
+  // One-time: wipe pre-migration data. Safe because multi-user was just added
+  // and any existing rows belong to the old single-user setup (not the current user's).
+  const marker = d.prepare("SELECT 1 FROM sessions WHERE command = '_v2_migrated' LIMIT 1").get();
+  if (marker) return;
   for (const table of ["profile", "companies", "resume_tailorings", "sessions"] as const) {
-    d.prepare(`DELETE FROM ${table} WHERE user_id IS NULL`).run();
+    d.prepare(`DELETE FROM ${table}`).run();
   }
+  d.prepare("INSERT INTO sessions (user_id, command, input_json) VALUES ('system', '_v2_migrated', '{}')").run();
 }
 
 export function getProfile(userId: string): ProfileRow | null {

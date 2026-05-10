@@ -1,5 +1,5 @@
 import { cookies } from "next/headers";
-import { deleteOrphanedData } from "@/lib/db";
+import { cleanupLegacyData } from "@/lib/db";
 
 let _cleaned = false;
 
@@ -10,7 +10,7 @@ export async function getUserId(): Promise<string> {
 
   if (!_cleaned) {
     _cleaned = true;
-    deleteOrphanedData();
+    cleanupLegacyData();
   }
 
   return uid;
